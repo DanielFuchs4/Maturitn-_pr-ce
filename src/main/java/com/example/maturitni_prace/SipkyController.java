@@ -4,83 +4,60 @@ import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
+import java.util.stream.Collectors;
 
+/**
+ * Obrazovka hry Šipky. Pravidla a stav hry jsou v {@link DartsGame},
+ * kreslení terče v {@link DartboardView}; tady je jen propojení s UI.
+ */
 public class SipkyController {
 
-    public static class Row {
-        final String name;
-        int remaining;
-        int turns;
-        int lastScore;
-        int totalScored;
-        int attempts;  // počet využitých pokusů v režimu 121 (max 3)
-        int checkouts; // počet úspěšných zavření 121
-        final Deque<Integer> history = new ArrayDeque<>();
-
-        Row(String name, int start) {
-            this.name = name;
-            this.remaining = start;
-        }
-
-        String average() {
-            return turns == 0 ? "-" : String.format("%.1f", (double) totalScored / turns);
-        }
-    }
-
-    private static class TurnSnapshot {
-        final int playerIndex;
-        final int prevRemaining;
-        final int prevLastScore;
-        final int prevTotalScored;
-        final int prevTurns;
-        final int prevAttempts;
-        final int prevCheckouts;
-
-        TurnSnapshot(int playerIndex, Row r) {
-            this.playerIndex = playerIndex;
-            this.prevRemaining = r.remaining;
-            this.prevLastScore = r.lastScore;
-            this.prevTotalScored = r.totalScored;
-            this.prevTurns = r.turns;
-            this.prevAttempts = r.attempts;
-            this.prevCheckouts = r.checkouts;
-        }
-    }
+    private static final int MAX_PLAYERS = 8;
+    private static final String BOARD_HINT = "Klikni na pole terče, kam šipka dopadla";
 
     @FXML
-    private Label titleLabel, currentLabel, attemptsLabel, checkoutsLabel, infoLabel, roundLabel, remainingLabel, avgLabel, lastLabel;
+    private Label titleLabel, currentLabel, attemptsLabel, checkoutsLabel, infoLabel, roundLabel,
+            remainingLabel, avgLabel, lastLabel, lastDartsLabel, adviceCaptionLabel, adviceLabel,
+            boardHintLabel, dartSlot1, dartSlot2, dartSlot3;
     @FXML
-    private HBox checkoutsBox;
+    private HBox checkoutsBox, gameBox;
     @FXML
-    private VBox setupBox;
+    private FlowPane othersBox;
     @FXML
-    private HBox gameBox, othersBox;
+    private VBox setupBox, adviceBox;
     @FXML
     private TextField nameField, scoreField;
     @FXML
     private ListView<String> playerList;
     @FXML
     private ComboBox<Integer> modeBox;
+    @FXML
+    private DartboardView board;
 
     private final List<String> players = new ArrayList<>();
-    private final List<Row> rows = new ArrayList<>();
-    private final Deque<TurnSnapshot> undoStack = new ArrayDeque<>();
-    private int current = 0;
-    private boolean finished = false;
+    private Label[] dartSlots;
+    private DartsGame game;
 
     @FXML
     private void initialize() {
         modeBox.setItems(FXCollections.observableArrayList(121, 301, 501));
         modeBox.setValue(301);
+
+        dartSlots = new Label[]{dartSlot1, dartSlot2, dartSlot3};
+        board.setOnDartThrown(this::onDartThrown);
+        board.hoveredProperty().addListener((obs, old, d) ->
+                boardHintLabel.setText(d == null ? BOARD_HINT : d.label() + "  ·  " + d.score() + " b."));
+
         showSetup();
     }
+
+    // ------------------------------------------------------------ nastavení hry
 
     @FXML
     private void onBack() {
@@ -90,11 +67,14 @@ public class SipkyController {
     @FXML
     private void onAddPlayer() {
         String n = nameField.getText().trim();
-        if (!n.isEmpty()) {
-            players.add(n);
-            playerList.getItems().setAll(players);
-            nameField.clear();
+        if (n.isEmpty()) return;
+        if (players.size() >= MAX_PLAYERS) {
+            new Alert(Alert.AlertType.WARNING, "Maximální počet hráčů je " + MAX_PLAYERS + ".").showAndWait();
+            return;
         }
+        players.add(n);
+        playerList.getItems().setAll(players);
+        nameField.clear();
     }
 
     @FXML
@@ -113,14 +93,10 @@ public class SipkyController {
             return;
         }
         int start = modeBox.getValue();
-        rows.clear();
-        undoStack.clear();
-        for (String p : players) {
-            rows.add(new Row(p, start));
-        }
-        current = 0;
-        finished = false;
+        game = new DartsGame(players, start);
+
         setInfoError("");
+        scoreField.clear();
         titleLabel.setText("🎯 Šipky – " + start);
         setupBox.setVisible(false);
         setupBox.setManaged(false);
@@ -135,9 +111,29 @@ public class SipkyController {
         showSetup();
     }
 
+    // ------------------------------------------------------------ zadávání kol
+
+    /** Kliknutí na terč = jedna šipka. */
+    private void onDartThrown(Dart dart) {
+        if (game == null || game.isFinished()) return;
+        handleOutcome(game.throwDart(dart));
+    }
+
+    /** Tlačítko "Mimo terč". */
+    @FXML
+    private void onMiss() {
+        onDartThrown(Dart.MISS);
+    }
+
+    /** Ruční zadání součtu celého kola. */
     @FXML
     private void onSubmit() {
-        if (finished) return;
+        if (game == null || game.isFinished()) return;
+        if (!game.getTurnDarts().isEmpty()) {
+            setInfoError("Kolo je rozehrané šipkami – dokonči ho na terči, nebo dej Zpět.");
+            return;
+        }
+
         int score;
         try {
             score = Integer.parseInt(scoreField.getText().trim());
@@ -145,89 +141,55 @@ public class SipkyController {
             setInfoError("Zadej celé číslo.");
             return;
         }
-        if (score < 0 || score > 180) {
+        if (score < 0 || score > DartsGame.MAX_TURN_SCORE) {
             setInfoError("Za jedno kolo lze získat 0–180 bodů.");
             return;
         }
-
-        int start = modeBox.getValue();
-        Row r = rows.get(current);
-        undoStack.push(new TurnSnapshot(current, r));
-
-        int after = r.remaining - score;
-        int applied;
-        boolean busted = (after < 0 || after == 1);
-
-        if (busted) {
-            applied = 0; // přehození – kolo se nezapočítá
-            setInfoError(r.name + " přehodil – kolo se nezapočítává.");
-        } else {
-            applied = score;
-            setInfoError("");
-            r.remaining = after;
+        if (!DartsGame.isPossibleTurnScore(score)) {
+            setInfoError("Takové skóre nelze třemi šipkami hodit.");
+            return;
         }
 
-        r.history.push(applied);
-        r.lastScore = applied;
-        r.totalScored += applied;
-        r.turns++;
-        r.attempts++;
         scoreField.clear();
-
-        // Hráč dosáhl přesně 0
-        if (r.remaining == 0) {
-            if (start == 121) {
-                r.checkouts++;
-                r.remaining = 121;
-                r.attempts = 0;
-                setInfoSuccess("🎯 " + r.name + " zavřel 121! (Zavřeno: " + r.checkouts + "×)");
-                current = (current + 1) % rows.size();
-                refresh();
-                scoreField.requestFocus();
-                return;
-            } else {
-                finished = true;
-                refresh();
-                new Alert(Alert.AlertType.INFORMATION,
-                        "Vyhrál " + r.name + " za " + r.turns + " kol! 🎉").showAndWait();
-                return;
-            }
-        }
-
-        // Pravidlo pro 121: max 3 pokusy, jinak reset zpět na 121
-        if (start == 121 && r.attempts >= 3) {
-            r.remaining = 121;
-            r.attempts = 0;
-            setInfoError(r.name + " nestihl 121 na 3 pokusy – začíná znovu od 121!");
-        }
-
-        current = (current + 1) % rows.size();
-        refresh();
-        scoreField.requestFocus();
+        handleOutcome(game.submitScore(score));
     }
 
     @FXML
     private void onUndo() {
-        if (undoStack.isEmpty()) return;
-        TurnSnapshot snap = undoStack.pop();
-        Row r = rows.get(snap.playerIndex);
-
-        if (!r.history.isEmpty()) {
-            r.history.pop();
-        }
-        r.remaining = snap.prevRemaining;
-        r.lastScore = snap.prevLastScore;
-        r.totalScored = snap.prevTotalScored;
-        r.turns = snap.prevTurns;
-        r.attempts = snap.prevAttempts;
-        r.checkouts = snap.prevCheckouts;
-
-        current = snap.playerIndex;
-        finished = false;
+        if (game == null || !game.undo()) return;
         setInfoError("");
         refresh();
         scoreField.requestFocus();
     }
+
+    private void handleOutcome(DartsGame.Outcome outcome) {
+        DartsPlayer p = outcome.player();
+        switch (outcome.type()) {
+            case BUST -> setInfoError(p.getName() + " přehodil – kolo se nezapočítává.");
+            case RESET_121 -> setInfoError(p.getName() + " nestihl 121 na 3 pokusy – začíná znovu od 121!");
+            case CHECKOUT_121 -> setInfoSuccess("🎯 " + p.getName() + " zavřel 121! (Zavřeno: " + p.getCheckouts() + "×)");
+            case NEXT_PLAYER -> {
+                String darts = p.getLastDartsText();
+                if (darts.isEmpty()) {
+                    setInfoError("");
+                } else {
+                    setInfoSuccess(p.getName() + ": " + p.getLastScore() + " b. (" + darts + ")");
+                }
+            }
+            case CONTINUE, WIN -> setInfoError("");
+        }
+
+        refresh();
+
+        if (outcome.type() == DartsGame.Type.WIN) {
+            new Alert(Alert.AlertType.INFORMATION,
+                    "Vyhrál " + p.getName() + " za " + p.getTurns() + " kol! 🎉").showAndWait();
+            return;
+        }
+        scoreField.requestFocus();
+    }
+
+    // ------------------------------------------------------------ zobrazení
 
     private void setInfoError(String msg) {
         infoLabel.getStyleClass().remove("ng-info-success");
@@ -242,7 +204,11 @@ public class SipkyController {
     }
 
     private void showSetup() {
+        game = null;
         titleLabel.setText("🎯 Šipky – nová hra");
+        board.setThrownDarts(List.of());
+        board.setRecommendation(List.of());
+        board.setInteractive(false);
         gameBox.setVisible(false);
         gameBox.setManaged(false);
         setupBox.setVisible(true);
@@ -250,31 +216,30 @@ public class SipkyController {
     }
 
     private void refresh() {
-        Row r = rows.get(current);
-        boolean is121 = modeBox.getValue() != null && modeBox.getValue() == 121;
+        DartsPlayer r = game.getCurrent();
+        boolean is121 = game.is121();
+        boolean finished = game.isFinished();
 
-        // číslo kola = kolikátý celý průchod všemi hráči se právě hraje
-        int round = undoStack.size() / rows.size() + 1;
-        roundLabel.setText("Kolo: " + round);
-
-        currentLabel.setText(finished ? "Vyhrál " + r.name : r.name);
-        remainingLabel.setText(String.valueOf(r.remaining));
+        roundLabel.setText("Kolo: " + game.getRound());
+        currentLabel.setText(finished ? "Vyhrál " + r.getName() : r.getName());
+        remainingLabel.setText(String.valueOf(game.getRemainingNow()));
         avgLabel.setText(r.average());
-        lastLabel.setText(r.history.isEmpty() ? "-" : String.valueOf(r.lastScore));
+        lastLabel.setText(r.getTurns() == 0 ? "-" : String.valueOf(r.getLastScore()));
+        lastDartsLabel.setText(r.getLastDartsText());
 
         // počítadlo zavření nad políčkem pro skóre (režim 121)
         checkoutsBox.setVisible(is121);
         checkoutsBox.setManaged(is121);
         if (is121) {
-            checkoutsLabel.setText(r.checkouts + "×");
+            checkoutsLabel.setText(r.getCheckouts() + "×");
         }
 
         // ukazatel pokusů pro režim 121
         attemptsLabel.setVisible(is121 && !finished);
         attemptsLabel.setManaged(is121 && !finished);
         if (is121 && !finished) {
-            int currentAttempt = r.attempts + 1;
-            if (currentAttempt == 3) {
+            int currentAttempt = r.getAttempts() + 1;
+            if (currentAttempt == DartsGame.ATTEMPTS_121) {
                 attemptsLabel.setText("Pokus: 3 / 3 (poslední!)");
                 attemptsLabel.setStyle("-fx-text-fill: #ff758f; -fx-border-color: rgba(255, 117, 143, 0.55); -fx-background-color: rgba(255, 117, 143, 0.16);");
             } else {
@@ -283,15 +248,23 @@ public class SipkyController {
             }
         }
 
-        // ostatní hráči v pořadí, v jakém půjdou na řadu
+        refreshOthers(is121);
+        refreshDartSlots();
+        refreshAdviceAndBoard();
+    }
+
+    /** Ostatní hráči v pořadí, v jakém půjdou na řadu. */
+    private void refreshOthers(boolean is121) {
+        List<DartsPlayer> all = game.getPlayers();
+        int current = game.getCurrentIndex();
         othersBox.getChildren().clear();
-        for (int i = 1; i < rows.size(); i++) {
-            Row o = rows.get((current + i) % rows.size());
+        for (int i = 1; i < all.size(); i++) {
+            DartsPlayer o = all.get((current + i) % all.size());
             String headerText = is121
-                    ? o.name + " (" + (o.attempts + 1) + "/3) ·  " + o.checkouts + "×"
-                    : o.name;
+                    ? o.getName() + " (" + (o.getAttempts() + 1) + "/3) ·  " + o.getCheckouts() + "×"
+                    : o.getName();
             Label name = new Label(headerText);
-            Label rem = new Label(String.valueOf(o.remaining));
+            Label rem = new Label(String.valueOf(o.getRemaining()));
             name.getStyleClass().add("ng-other-name");
             rem.getStyleClass().add("ng-other-score");
 
@@ -300,8 +273,43 @@ public class SipkyController {
             box.getStyleClass().add("ng-other-card");
             othersBox.getChildren().add(box);
         }
-        boolean hasOthers = rows.size() > 1;
+        boolean hasOthers = all.size() > 1;
         othersBox.setVisible(hasOthers);
         othersBox.setManaged(hasOthers);
+    }
+
+    /** Tři políčka se šipkami aktuálního kola. */
+    private void refreshDartSlots() {
+        List<Dart> thrown = game.getTurnDarts();
+        for (int i = 0; i < dartSlots.length; i++) {
+            Label slot = dartSlots[i];
+            slot.getStyleClass().removeAll("ng-dart-slot-filled", "ng-dart-slot-active");
+            if (i < thrown.size()) {
+                slot.setText(thrown.get(i).label());
+                slot.getStyleClass().add("ng-dart-slot-filled");
+            } else {
+                slot.setText("–");
+                if (i == thrown.size() && !game.isFinished()) {
+                    slot.getStyleClass().add("ng-dart-slot-active");
+                }
+            }
+        }
+    }
+
+    /** Doporučení (text vlevo + zlaté pole na terči) a zahrané šipky na terči. */
+    private void refreshAdviceAndBoard() {
+        boolean finished = game.isFinished();
+        CheckoutAdvisor.Advice advice = game.advise();
+
+        adviceBox.setVisible(!finished);
+        adviceBox.setManaged(!finished);
+        adviceCaptionLabel.setText(advice.finishing() ? "Cesta na finiš" : "Doporučený hod");
+        adviceLabel.setText(advice.route().isEmpty()
+                ? "-"
+                : advice.route().stream().map(Dart::label).collect(Collectors.joining(" → ")));
+
+        board.setInteractive(!finished);
+        board.setThrownDarts(game.getTurnDarts());
+        board.setRecommendation(advice.route());
     }
 }

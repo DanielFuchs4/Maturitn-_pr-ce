@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import com.example.maturitni_prace.DartboardView?>
 <?import javafx.geometry.Insets?>
-<?import javafx.scene.Group?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.shape.Circle?>
-<?import javafx.scene.shape.SVGPath?>
 
 <BorderPane prefHeight="760.0" prefWidth="1200.0" styleClass="ng-root" stylesheets="@sipky.css"
             xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -74,25 +74,25 @@
             </HBox>
          </VBox>
 
-         <!-- PROBÍHAJÍCÍ HRA -->
-         <HBox fx:id="gameBox" managed="false" maxWidth="1500.0" spacing="24.0" visible="false">
+         <!-- PROBÍHAJÍCÍ HRA: levý panel (stav) | terč | pravý panel (zadávání) -->
+         <HBox fx:id="gameBox" managed="false" maxWidth="1750.0" spacing="18.0" visible="false">
             <padding>
-               <Insets bottom="24.0" left="24.0" right="24.0" top="24.0" />
+               <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
             </padding>
 
             <!-- levý panel -->
-            <VBox alignment="TOP_CENTER" spacing="16.0" styleClass="ng-game-panel" HBox.hgrow="ALWAYS">
+            <VBox alignment="TOP_CENTER" minWidth="300.0" prefWidth="420.0" spacing="14.0" styleClass="ng-game-panel" HBox.hgrow="SOMETIMES">
                <padding>
-                  <Insets bottom="26.0" left="30.0" right="30.0" top="22.0" />
+                  <Insets bottom="22.0" left="24.0" right="24.0" top="20.0" />
                </padding>
 
-               <HBox alignment="CENTER" spacing="24.0">
+               <HBox alignment="CENTER" spacing="16.0">
                   <Region styleClass="ng-round-line" HBox.hgrow="ALWAYS" />
                   <Label fx:id="roundLabel" styleClass="ng-round-big" text="Kolo: 1" />
                   <Region styleClass="ng-round-line" HBox.hgrow="ALWAYS" />
                </HBox>
 
-               <HBox fx:id="othersBox" alignment="CENTER" maxWidth="Infinity" spacing="16.0" />
+               <FlowPane fx:id="othersBox" alignment="CENTER" hgap="12.0" maxWidth="Infinity" vgap="12.0" />
 
                <Region VBox.vgrow="ALWAYS" />
                <Label fx:id="currentLabel" styleClass="ng-current-name-big" text="Hráč 1" />
@@ -100,7 +100,13 @@
                <Label fx:id="remainingLabel" styleClass="ng-remaining" text="301" />
                <Region VBox.vgrow="ALWAYS" />
 
-               <HBox alignment="CENTER" spacing="20.0">
+               <!-- doporučený hod / cesta na finiš -->
+               <VBox fx:id="adviceBox" alignment="CENTER" maxWidth="Infinity" spacing="2.0" styleClass="ng-advice-card">
+                  <Label fx:id="adviceCaptionLabel" styleClass="ng-advice-caption" text="Doporučený hod" />
+                  <Label fx:id="adviceLabel" styleClass="ng-advice-value" text="-" textAlignment="CENTER" wrapText="true" />
+               </VBox>
+
+               <HBox alignment="CENTER" spacing="14.0">
                   <VBox alignment="CENTER" spacing="4.0" styleClass="ng-stat-card" HBox.hgrow="ALWAYS">
                      <Label styleClass="ng-stat-caption" text="Průměr" />
                      <Label fx:id="avgLabel" styleClass="ng-stat-value" text="-" />
@@ -108,45 +114,50 @@
                   <VBox alignment="CENTER" spacing="4.0" styleClass="ng-stat-card" HBox.hgrow="ALWAYS">
                      <Label styleClass="ng-stat-caption" text="Poslední hod" />
                      <Label fx:id="lastLabel" styleClass="ng-stat-value" text="-" />
+                     <Label fx:id="lastDartsLabel" styleClass="ng-stat-sub" textAlignment="CENTER" wrapText="true" />
                   </VBox>
                </HBox>
             </VBox>
 
-            <!-- pravý panel -->
-            <VBox alignment="TOP_CENTER" minWidth="380.0" prefWidth="480.0" spacing="14.0" styleClass="ng-score-panel">
+            <!-- střední panel: interaktivní terč -->
+            <VBox alignment="TOP_CENTER" minWidth="300.0" prefWidth="620.0" spacing="12.0" styleClass="ng-board-panel" HBox.hgrow="ALWAYS">
                <padding>
-                  <Insets bottom="26.0" left="36.0" right="36.0" top="26.0" />
+                  <Insets bottom="18.0" left="18.0" right="18.0" top="18.0" />
                </padding>
 
-               <!-- ikona 3 realistických šipek -->
-               <StackPane maxHeight="155.0" minHeight="155.0" prefHeight="155.0">
-                  <Group rotate="-22.0" translateX="-64.0">
-                     <SVGPath content="M 0,4 L 18,16 L 15,44 L 0,36 L -15,44 L -18,16 Z" fill="#1e7bff" stroke="#bae6fd" strokeWidth="1.2" styleClass="ng-dart-flight" />
-                     <SVGPath content="M 0,2 L 4,14 L 3,42 L 0,38 L -3,42 L -4,14 Z" fill="#4cc9f0" styleClass="ng-dart-rib" />
-                     <SVGPath content="M -2.2,38 L 2.2,38 L 2.8,62 L -2.8,62 Z" fill="#1e3a8a" stroke="#60a5fa" strokeWidth="0.9" styleClass="ng-dart-shaft" />
-                     <SVGPath content="M -4.5,62 L 4.5,62 L 3.8,104 L -3.8,104 Z" fill="#cbd5e1" stroke="#ffffff" strokeWidth="0.8" styleClass="ng-dart-barrel" />
-                     <SVGPath content="M -4.4,69 L 4.4,69 M -4.3,75 L 4.3,75 M -4.2,81 L 4.2,81 M -4.1,87 L 4.1,87 M -4.0,93 L 4.0,93" stroke="#1e293b" strokeWidth="1.4" styleClass="ng-dart-grip" />
-                     <SVGPath content="M -1.5,104 L 1.5,104 L 0,138 Z" fill="#f8fafc" styleClass="ng-dart-tip" />
-                  </Group>
+               <Label fx:id="boardHintLabel" styleClass="ng-board-hint" text="Klikni na pole terče, kam šipka dopadla" />
 
-                  <Group translateY="-4.0">
-                     <SVGPath content="M 0,4 L 18,16 L 15,44 L 0,36 L -15,44 L -18,16 Z" fill="#1e7bff" stroke="#bae6fd" strokeWidth="1.2" styleClass="ng-dart-flight" />
-                     <SVGPath content="M 0,2 L 4,14 L 3,42 L 0,38 L -3,42 L -4,14 Z" fill="#4cc9f0" styleClass="ng-dart-rib" />
-                     <SVGPath content="M -2.2,38 L 2.2,38 L 2.8,62 L -2.8,62 Z" fill="#1e3a8a" stroke="#60a5fa" strokeWidth="0.9" styleClass="ng-dart-shaft" />
-                     <SVGPath content="M -4.5,62 L 4.5,62 L 3.8,104 L -3.8,104 Z" fill="#cbd5e1" stroke="#ffffff" strokeWidth="0.8" styleClass="ng-dart-barrel" />
-                     <SVGPath content="M -4.4,69 L 4.4,69 M -4.3,75 L 4.3,75 M -4.2,81 L 4.2,81 M -4.1,87 L 4.1,87 M -4.0,93 L 4.0,93" stroke="#1e293b" strokeWidth="1.4" styleClass="ng-dart-grip" />
-                     <SVGPath content="M -1.5,104 L 1.5,104 L 0,138 Z" fill="#f8fafc" styleClass="ng-dart-tip" />
-                  </Group>
+               <DartboardView fx:id="board" VBox.vgrow="ALWAYS" />
 
-                  <Group rotate="22.0" translateX="64.0">
-                     <SVGPath content="M 0,4 L 18,16 L 15,44 L 0,36 L -15,44 L -18,16 Z" fill="#1e7bff" stroke="#bae6fd" strokeWidth="1.2" styleClass="ng-dart-flight" />
-                     <SVGPath content="M 0,2 L 4,14 L 3,42 L 0,38 L -3,42 L -4,14 Z" fill="#4cc9f0" styleClass="ng-dart-rib" />
-                     <SVGPath content="M -2.2,38 L 2.2,38 L 2.8,62 L -2.8,62 Z" fill="#1e3a8a" stroke="#60a5fa" strokeWidth="0.9" styleClass="ng-dart-shaft" />
-                     <SVGPath content="M -4.5,62 L 4.5,62 L 3.8,104 L -3.8,104 Z" fill="#cbd5e1" stroke="#ffffff" strokeWidth="0.8" styleClass="ng-dart-barrel" />
-                     <SVGPath content="M -4.4,69 L 4.4,69 M -4.3,75 L 4.3,75 M -4.2,81 L 4.2,81 M -4.1,87 L 4.1,87 M -4.0,93 L 4.0,93" stroke="#1e293b" strokeWidth="1.4" styleClass="ng-dart-grip" />
-                     <SVGPath content="M -1.5,104 L 1.5,104 L 0,138 Z" fill="#f8fafc" styleClass="ng-dart-tip" />
-                  </Group>
-               </StackPane>
+               <Button maxWidth="400.0" onAction="#onMiss" prefHeight="66.0" prefWidth="400.0" style="-fx-font-size: 21px; -fx-font-weight: bold;" styleClass="ng-secondary-button" text="✕   Mimo terč (0)" />
+
+               <HBox alignment="CENTER" spacing="28.0">
+                  <HBox alignment="CENTER_LEFT" spacing="8.0">
+                     <Circle radius="7.0" styleClass="ng-legend-gold" />
+                     <Label styleClass="ng-legend-text" text="doporučené pole" />
+                  </HBox>
+                  <HBox alignment="CENTER_LEFT" spacing="8.0">
+                     <Circle radius="7.0" styleClass="ng-legend-cyan" />
+                     <Label styleClass="ng-legend-text" text="zahraná šipka" />
+                  </HBox>
+               </HBox>
+            </VBox>
+
+            <!-- pravý panel -->
+            <VBox alignment="TOP_CENTER" minWidth="330.0" prefWidth="410.0" spacing="12.0" styleClass="ng-score-panel">
+               <padding>
+                  <Insets bottom="24.0" left="26.0" right="26.0" top="24.0" />
+               </padding>
+
+               <!-- šipky aktuálního kola -->
+               <VBox alignment="CENTER_LEFT" spacing="10.0">
+                  <Label styleClass="ng-score-caption" text="Šipky v tomto kole:" />
+                  <HBox spacing="10.0">
+                     <Label fx:id="dartSlot1" maxWidth="Infinity" styleClass="ng-dart-slot" text="–" HBox.hgrow="ALWAYS" />
+                     <Label fx:id="dartSlot2" maxWidth="Infinity" styleClass="ng-dart-slot" text="–" HBox.hgrow="ALWAYS" />
+                     <Label fx:id="dartSlot3" maxWidth="Infinity" styleClass="ng-dart-slot" text="–" HBox.hgrow="ALWAYS" />
+                  </HBox>
+               </VBox>
                <Region maxWidth="Infinity" styleClass="ng-glow-line" />
 
                <Region VBox.vgrow="ALWAYS" />
@@ -157,19 +168,20 @@
                   <Label fx:id="checkoutsLabel" styleClass="ng-checkouts-value" text="0×" />
                </HBox>
 
-               <VBox alignment="CENTER_LEFT" spacing="12.0">
-                  <Label styleClass="ng-score-caption" text="Zadej skóre:" />
-                  <TextField fx:id="scoreField" onAction="#onSubmit" prefHeight="84.0" promptText="Např. 60" styleClass="ng-score-field" />
+               <!-- ruční zadání součtu kola -->
+               <VBox alignment="CENTER_LEFT" spacing="10.0">
+                  <Label styleClass="ng-score-caption" text="Nebo zadej součet kola:" />
+                  <TextField fx:id="scoreField" onAction="#onSubmit" prefHeight="74.0" promptText="Např. 60" styleClass="ng-score-field" />
                </VBox>
-               <Button defaultButton="true" maxWidth="Infinity" onAction="#onSubmit" prefHeight="80.0" styleClass="ng-confirm-button" text="Potvrdit">
+               <Button defaultButton="true" maxWidth="Infinity" onAction="#onSubmit" prefHeight="70.0" styleClass="ng-confirm-button" text="Potvrdit">
                   <VBox.margin>
-                     <Insets top="16.0" />
+                     <Insets top="6.0" />
                   </VBox.margin>
                </Button>
                <Label fx:id="infoLabel" alignment="CENTER" maxWidth="Infinity" styleClass="ng-info" wrapText="true" />
                <Region VBox.vgrow="ALWAYS" />
 
-               <HBox alignment="CENTER" spacing="16.0">
+               <HBox alignment="CENTER" spacing="14.0">
                   <Button maxWidth="Infinity" onAction="#onUndo" prefHeight="62.0" styleClass="ng-ghost-button" text="↶   Zpět" HBox.hgrow="ALWAYS" />
                   <Button maxWidth="Infinity" onAction="#onNewGame" prefHeight="62.0" styleClass="ng-ghost-button" text="⟲   Nová hra" HBox.hgrow="ALWAYS" />
                </HBox>
