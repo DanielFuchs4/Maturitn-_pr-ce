@@ -480,3 +480,15 @@
     -fx-font-size: 14px;
     -fx-alignment: center;
 }
+
+/* Trénink přesnosti: výsledek hozené šipky v kole (musí být až za .ng-dart-slot-filled) */
+.ng-dart-slot-hit {
+    -fx-background-color: rgba(52, 211, 153, 0.18);
+    -fx-border-color: #34d399;
+    -fx-text-fill: #34d399;
+}
+.ng-dart-slot-miss {
+    -fx-background-color: rgba(255, 59, 48, 0.14);
+    -fx-border-color: #ff6b61;
+    -fx-text-fill: #ff8a80;
+}

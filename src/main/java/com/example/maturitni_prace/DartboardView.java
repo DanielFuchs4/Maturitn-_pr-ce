@@ -51,6 +51,7 @@ public class DartboardView extends Pane {
 
     private List<Dart> thrown = List.of();
     private List<Dart> recommended = List.of();
+    private int target = 0;   // cíl v tréninku přesnosti: 1–20, 25, 50; 0 = žádný
     private boolean interactive = true;
     private double phase = 0;
     private Consumer<Dart> onDartThrown = d -> {
@@ -99,6 +100,16 @@ public class DartboardView extends Pane {
         drawOverlay();
     }
 
+    /**
+     * Cíl pro trénink přesnosti: 1–20 zvýrazní celou výseč (single, double i triple),
+     * 25 vnější bull, 50 vnitřní bull. 0 = žádný cíl.
+     */
+    public void setTargetNumber(int number) {
+        this.target = number;
+        updateAnimation();
+        drawOverlay();
+    }
+
     /** Vypnutý terč (po konci hry) nereaguje na myš. */
     public void setInteractive(boolean interactive) {
         this.interactive = interactive;
@@ -115,7 +126,7 @@ public class DartboardView extends Pane {
     // ------------------------------------------------------------- události
 
     private void updateAnimation() {
-        boolean needed = interactive && !recommended.isEmpty() && getScene() != null;
+        boolean needed = interactive && (!recommended.isEmpty() || target != 0) && getScene() != null;
         if (needed) {
             pulseAnimation.play();
         } else {
@@ -268,6 +279,13 @@ public class DartboardView extends Pane {
             g.setEffect(null);
         }
 
+        // cíl tréninku přesnosti: celá výseč (nebo bull) pulzuje zlatě
+        if (target != 0 && interactive) {
+            g.setEffect(new DropShadow(r * 0.05, alpha(GOLD, 0.9)));
+            paintTarget(g, cx, cy, r, alpha(GOLD, 0.28 + 0.30 * pulse), GOLD, Math.max(2.5, r * 0.012));
+            g.setEffect(null);
+        }
+
         // pole pod myší
         Dart hover = hovered.get();
         if (hover != null && interactive) {
@@ -299,6 +317,24 @@ public class DartboardView extends Pane {
             g.strokeOval(px - mr, py - mr, 2 * mr, 2 * mr);
             g.setFill(NAVY);
             g.fillText(String.valueOf(i + 1), px, py);
+        }
+    }
+
+    /** Vybarví cíl tréninku: celou výseč od bullu po okraj, nebo jeden z bullů. */
+    private void paintTarget(GraphicsContext g, double cx, double cy, double r,
+                             Color fill, Color stroke, double lineWidth) {
+        if (target == 50) {
+            paintField(g, cx, cy, r, Dart.BULL, fill, stroke, lineWidth);
+        } else if (target == 25) {
+            paintField(g, cx, cy, r, Dart.OUTER_BULL, fill, stroke, lineWidth);
+        } else {
+            double[][] p = sector(cx, cy, r, Dartboard.indexOf(target),
+                    Dartboard.OUTER_BULL_R, Dartboard.DOUBLE_OUTER);
+            g.setFill(fill);
+            g.setStroke(stroke);
+            g.setLineWidth(lineWidth);
+            g.fillPolygon(p[0], p[1], p[0].length);
+            g.strokePolygon(p[0], p[1], p[0].length);
         }
     }
 

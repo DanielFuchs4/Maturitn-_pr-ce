@@ -9,52 +9,82 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Obrazovka hry Šipky. Pravidla a stav hry jsou v {@link DartsGame},
- * kreslení terče v {@link DartboardView}; tady je jen propojení s UI.
+ * Obrazovka hry Šipky. Pravidla a stav hry jsou v {@link DartsGame} (121 / 301 / 501)
+ * a {@link AccuracyGame} (trénink přesnosti), kreslení terče v {@link DartboardView};
+ * tady je jen propojení s UI. Běží vždy právě jedna z her – ta druhá je {@code null}.
  */
 public class SipkyController {
 
     private static final int MAX_PLAYERS = 8;
+    private static final String MODE_ACCURACY = "Trénink přesnosti";
     private static final String BOARD_HINT = "Klikni na pole terče, kam šipka dopadla";
+    private static final String BOARD_HINT_ACCURACY = "Zasáhni zlatě zvýrazněné pole";
+    private static final String[] SLOT_STYLES = {
+            "ng-dart-slot-filled", "ng-dart-slot-active", "ng-dart-slot-hit", "ng-dart-slot-miss"};
 
     @FXML
     private Label titleLabel, currentLabel, attemptsLabel, checkoutsLabel, infoLabel, roundLabel,
             remainingLabel, avgLabel, lastLabel, lastDartsLabel, adviceCaptionLabel, adviceLabel,
-            boardHintLabel, dartSlot1, dartSlot2, dartSlot3;
+            boardHintLabel, dartSlot1, dartSlot2, dartSlot3, avgCaptionLabel, lastCaptionLabel;
     @FXML
-    private HBox checkoutsBox, gameBox;
+    private HBox checkoutsBox, gameBox, roundsBox;
     @FXML
     private FlowPane othersBox;
     @FXML
-    private VBox setupBox, adviceBox;
+    private VBox setupBox, adviceBox, manualBox;
     @FXML
     private TextField nameField, scoreField;
     @FXML
     private ListView<String> playerList;
     @FXML
-    private ComboBox<Integer> modeBox;
+    private ComboBox<String> modeBox;
+    @FXML
+    private ComboBox<Integer> roundsCombo;
     @FXML
     private DartboardView board;
 
     private final List<String> players = new ArrayList<>();
     private Label[] dartSlots;
-    private DartsGame game;
+    private DartsGame game;          // režimy 121 / 301 / 501
+    private AccuracyGame accuracy;   // trénink přesnosti
+    private String idleHint = BOARD_HINT;
 
     @FXML
     private void initialize() {
-        modeBox.setItems(FXCollections.observableArrayList(121, 301, 501));
-        modeBox.setValue(301);
+        modeBox.setItems(FXCollections.observableArrayList("121", "301", "501", MODE_ACCURACY));
+        modeBox.setValue("301");
+        roundsCombo.setItems(FXCollections.observableArrayList(3, 5, 10, 15, 20, 30, 50));
+        roundsCombo.setValue(10);
+        modeBox.valueProperty().addListener((obs, old, mode) -> updateRoundsVisibility());
+        updateRoundsVisibility();
 
         dartSlots = new Label[]{dartSlot1, dartSlot2, dartSlot3};
         board.setOnDartThrown(this::onDartThrown);
-        board.hoveredProperty().addListener((obs, old, d) ->
-                boardHintLabel.setText(d == null ? BOARD_HINT : d.label() + "  ·  " + d.score() + " b."));
+        board.hoveredProperty().addListener((obs, old, d) -> {
+            if (d == null) {
+                boardHintLabel.setText(idleHint);
+            } else {
+                boardHintLabel.setText(accuracy != null ? d.label() : d.label() + "  ·  " + d.score() + " b.");
+            }
+        });
 
         showSetup();
+    }
+
+    private boolean isAccuracySelected() {
+        return MODE_ACCURACY.equals(modeBox.getValue());
+    }
+
+    /** Počet kol se nabízí jen u tréninku přesnosti. */
+    private void updateRoundsVisibility() {
+        boolean acc = isAccuracySelected();
+        roundsBox.setVisible(acc);
+        roundsBox.setManaged(acc);
     }
 
     // ------------------------------------------------------------ nastavení hry
@@ -92,12 +122,21 @@ public class SipkyController {
             new Alert(Alert.AlertType.WARNING, "Přidej alespoň jednoho hráče.").showAndWait();
             return;
         }
-        int start = modeBox.getValue();
-        game = new DartsGame(players, start);
+
+        if (isAccuracySelected()) {
+            int rounds = roundsCombo.getValue();
+            game = null;
+            accuracy = new AccuracyGame(players, rounds);
+            titleLabel.setText("🎯 Šipky – přesnost (" + rounds + " kol)");
+        } else {
+            int start = Integer.parseInt(modeBox.getValue());
+            accuracy = null;
+            game = new DartsGame(players, start);
+            titleLabel.setText("🎯 Šipky – " + start);
+        }
 
         setInfoError("");
         scoreField.clear();
-        titleLabel.setText("🎯 Šipky – " + start);
         setupBox.setVisible(false);
         setupBox.setManaged(false);
         gameBox.setVisible(true);
@@ -111,10 +150,14 @@ public class SipkyController {
         showSetup();
     }
 
-    // ------------------------------------------------------------ zadávání kol
+    // ------------------------------------------------------------ zadávání
 
     /** Kliknutí na terč = jedna šipka. */
     private void onDartThrown(Dart dart) {
+        if (accuracy != null) {
+            onAccuracyThrow(dart);
+            return;
+        }
         if (game == null || game.isFinished()) return;
         handleOutcome(game.throwDart(dart));
     }
@@ -125,10 +168,10 @@ public class SipkyController {
         onDartThrown(Dart.MISS);
     }
 
-    /** Ruční zadání součtu celého kola. */
+    /** Ruční zadání součtu celého kola (jen 121 / 301 / 501). */
     @FXML
     private void onSubmit() {
-        if (game == null || game.isFinished()) return;
+        if (accuracy != null || game == null || game.isFinished()) return;
         if (!game.getTurnDarts().isEmpty()) {
             setInfoError("Kolo je rozehrané šipkami – dokonči ho na terči, nebo dej Zpět.");
             return;
@@ -156,7 +199,8 @@ public class SipkyController {
 
     @FXML
     private void onUndo() {
-        if (game == null || !game.undo()) return;
+        boolean undone = accuracy != null ? accuracy.undo() : (game != null && game.undo());
+        if (!undone) return;
         setInfoError("");
         refresh();
         scoreField.requestFocus();
@@ -189,6 +233,55 @@ public class SipkyController {
         scoreField.requestFocus();
     }
 
+    /** Šipka v tréninku přesnosti: zásah = bod, minutí = jen nový cíl. */
+    private void onAccuracyThrow(Dart dart) {
+        if (accuracy.isFinished()) return;
+
+        AccuracyGame.Throw t = accuracy.throwDart(dart);
+        String who = accuracy.getPlayers().get(t.playerIndex()).getName();
+        if (t.hit()) {
+            setInfoSuccess("✔ " + who + " trefil " + targetText(t.target()) + "!  +1 bod");
+        } else {
+            setInfoError("✘ " + who + " netrefil " + targetText(t.target()) + " (hod: " + dart.label() + ")");
+        }
+
+        refresh();
+        if (accuracy.isFinished()) {
+            showAccuracyResult();
+        }
+    }
+
+    private static String targetText(int target) {
+        return target == 50 ? "Bull (50)" : String.valueOf(target);
+    }
+
+    private void showAccuracyResult() {
+        List<AccuracyGame.PlayerStats> ranking = accuracy.getPlayers().stream()
+                .sorted(Comparator.comparingInt(AccuracyGame.PlayerStats::getHits).reversed())
+                .toList();
+
+        StringBuilder sb = new StringBuilder();
+        if (ranking.size() == 1) {
+            sb.append("Hotovo! 🎉\n\n");
+        } else {
+            List<AccuracyGame.PlayerStats> winners = accuracy.getWinners();
+            if (winners.size() == 1) {
+                sb.append("Vyhrál ").append(winners.get(0).getName()).append("! 🎉\n\n");
+            } else {
+                sb.append("Remíza: ")
+                        .append(winners.stream().map(AccuracyGame.PlayerStats::getName).collect(Collectors.joining(", ")))
+                        .append("\n\n");
+            }
+        }
+        for (int i = 0; i < ranking.size(); i++) {
+            AccuracyGame.PlayerStats p = ranking.get(i);
+            sb.append(i + 1).append(". ").append(p.getName())
+                    .append(" – ").append(p.getHits()).append(" b. z ").append(p.getThrows())
+                    .append(" hodů (").append(p.getPercentText()).append(")\n");
+        }
+        new Alert(Alert.AlertType.INFORMATION, sb.toString().trim()).showAndWait();
+    }
+
     // ------------------------------------------------------------ zobrazení
 
     private void setInfoError(String msg) {
@@ -203,11 +296,20 @@ public class SipkyController {
         infoLabel.setText(msg);
     }
 
+    private void setIdleHint(String hint) {
+        idleHint = hint;
+        if (board.hoveredProperty().get() == null) {
+            boardHintLabel.setText(hint);
+        }
+    }
+
     private void showSetup() {
         game = null;
+        accuracy = null;
         titleLabel.setText("🎯 Šipky – nová hra");
         board.setThrownDarts(List.of());
         board.setRecommendation(List.of());
+        board.setTargetNumber(0);
         board.setInteractive(false);
         gameBox.setVisible(false);
         gameBox.setManaged(false);
@@ -216,9 +318,25 @@ public class SipkyController {
     }
 
     private void refresh() {
+        if (accuracy != null) {
+            refreshAccuracy();
+        } else {
+            refreshDarts();
+        }
+    }
+
+    // ---- 121 / 301 / 501
+
+    private void refreshDarts() {
         DartsPlayer r = game.getCurrent();
         boolean is121 = game.is121();
         boolean finished = game.isFinished();
+
+        manualBox.setVisible(true);
+        manualBox.setManaged(true);
+        avgCaptionLabel.setText("Průměr");
+        lastCaptionLabel.setText("Poslední hod");
+        setIdleHint(BOARD_HINT);
 
         roundLabel.setText("Kolo: " + game.getRound());
         currentLabel.setText(finished ? "Vyhrál " + r.getName() : r.getName());
@@ -248,59 +366,23 @@ public class SipkyController {
             }
         }
 
-        refreshOthers(is121);
-        refreshDartSlots();
-        refreshAdviceAndBoard();
-    }
-
-    /** Ostatní hráči v pořadí, v jakém půjdou na řadu. */
-    private void refreshOthers(boolean is121) {
+        List<String> others = new ArrayList<>();
+        List<String> scores = new ArrayList<>();
         List<DartsPlayer> all = game.getPlayers();
-        int current = game.getCurrentIndex();
-        othersBox.getChildren().clear();
         for (int i = 1; i < all.size(); i++) {
-            DartsPlayer o = all.get((current + i) % all.size());
-            String headerText = is121
+            DartsPlayer o = all.get((game.getCurrentIndex() + i) % all.size());
+            others.add(is121
                     ? o.getName() + " (" + (o.getAttempts() + 1) + "/3) ·  " + o.getCheckouts() + "×"
-                    : o.getName();
-            Label name = new Label(headerText);
-            Label rem = new Label(String.valueOf(o.getRemaining()));
-            name.getStyleClass().add("ng-other-name");
-            rem.getStyleClass().add("ng-other-score");
-
-            VBox box = new VBox(2, name, rem);
-            box.setAlignment(Pos.CENTER);
-            box.getStyleClass().add("ng-other-card");
-            othersBox.getChildren().add(box);
+                    : o.getName());
+            scores.add(String.valueOf(o.getRemaining()));
         }
-        boolean hasOthers = all.size() > 1;
-        othersBox.setVisible(hasOthers);
-        othersBox.setManaged(hasOthers);
-    }
+        fillOthers(others, scores);
 
-    /** Tři políčka se šipkami aktuálního kola. */
-    private void refreshDartSlots() {
         List<Dart> thrown = game.getTurnDarts();
-        for (int i = 0; i < dartSlots.length; i++) {
-            Label slot = dartSlots[i];
-            slot.getStyleClass().removeAll("ng-dart-slot-filled", "ng-dart-slot-active");
-            if (i < thrown.size()) {
-                slot.setText(thrown.get(i).label());
-                slot.getStyleClass().add("ng-dart-slot-filled");
-            } else {
-                slot.setText("–");
-                if (i == thrown.size() && !game.isFinished()) {
-                    slot.getStyleClass().add("ng-dart-slot-active");
-                }
-            }
-        }
-    }
+        fillSlots(thrown, null, !finished);
 
-    /** Doporučení (text vlevo + zlaté pole na terči) a zahrané šipky na terči. */
-    private void refreshAdviceAndBoard() {
-        boolean finished = game.isFinished();
+        // doporučení (text vlevo + zlaté pole na terči) a zahrané šipky na terči
         CheckoutAdvisor.Advice advice = game.advise();
-
         adviceBox.setVisible(!finished);
         adviceBox.setManaged(!finished);
         adviceCaptionLabel.setText(advice.finishing() ? "Cesta na finiš" : "Doporučený hod");
@@ -309,7 +391,103 @@ public class SipkyController {
                 : advice.route().stream().map(Dart::label).collect(Collectors.joining(" → ")));
 
         board.setInteractive(!finished);
-        board.setThrownDarts(game.getTurnDarts());
+        board.setThrownDarts(thrown);
+        board.setTargetNumber(0);
         board.setRecommendation(advice.route());
+    }
+
+    // ---- trénink přesnosti
+
+    private void refreshAccuracy() {
+        boolean finished = accuracy.isFinished();
+        AccuracyGame.PlayerStats p = accuracy.getCurrent();
+
+        // v přesnosti není ruční zadání součtu, doporučení ani počítadlo 121
+        manualBox.setVisible(false);
+        manualBox.setManaged(false);
+        adviceBox.setVisible(false);
+        adviceBox.setManaged(false);
+        checkoutsBox.setVisible(false);
+        checkoutsBox.setManaged(false);
+        setIdleHint(BOARD_HINT_ACCURACY);
+
+        roundLabel.setText("Kolo: " + accuracy.getRound() + " / " + accuracy.getRounds());
+        currentLabel.setText(finished ? "Konec hry" : p.getName());
+        remainingLabel.setText(finished ? "–" : String.valueOf(accuracy.getTarget()));
+
+        attemptsLabel.setVisible(!finished);
+        attemptsLabel.setManaged(!finished);
+        attemptsLabel.setStyle("");
+        attemptsLabel.setText("Šipka " + (accuracy.getDartInTurn() + 1) + " / " + AccuracyGame.DARTS_PER_TURN);
+
+        // body vedle procentuální úspěšnosti
+        avgCaptionLabel.setText("Body");
+        avgLabel.setText(String.valueOf(p.getHits()));
+        lastCaptionLabel.setText("Úspěšnost");
+        lastLabel.setText(p.getPercentText());
+        lastDartsLabel.setText(p.getThrows() == 0 ? "" : p.getHits() + " / " + p.getThrows() + " hodů");
+
+        List<String> others = new ArrayList<>();
+        List<String> scores = new ArrayList<>();
+        List<AccuracyGame.PlayerStats> all = accuracy.getPlayers();
+        for (int i = 1; i < all.size(); i++) {
+            AccuracyGame.PlayerStats o = all.get((accuracy.getCurrentIndex() + i) % all.size());
+            others.add(o.getName() + " · " + o.getPercentText());
+            scores.add(String.valueOf(o.getHits()));
+        }
+        fillOthers(others, scores);
+
+        List<AccuracyGame.Throw> turn = accuracy.getTurnThrows();
+        fillSlots(turn.stream().map(AccuracyGame.Throw::dart).toList(),
+                turn.stream().map(AccuracyGame.Throw::hit).toList(), !finished);
+
+        board.setInteractive(!finished);
+        board.setThrownDarts(turn.stream().map(AccuracyGame.Throw::dart).toList());
+        board.setRecommendation(List.of());
+        board.setTargetNumber(finished ? 0 : accuracy.getTarget());
+    }
+
+    // ---- společné
+
+    /** Kartičky ostatních hráčů v pořadí, v jakém půjdou na řadu. */
+    private void fillOthers(List<String> headers, List<String> scores) {
+        othersBox.getChildren().clear();
+        for (int i = 0; i < headers.size(); i++) {
+            Label name = new Label(headers.get(i));
+            Label score = new Label(scores.get(i));
+            name.getStyleClass().add("ng-other-name");
+            score.getStyleClass().add("ng-other-score");
+
+            VBox box = new VBox(2, name, score);
+            box.setAlignment(Pos.CENTER);
+            box.getStyleClass().add("ng-other-card");
+            othersBox.getChildren().add(box);
+        }
+        boolean hasOthers = !headers.isEmpty();
+        othersBox.setVisible(hasOthers);
+        othersBox.setManaged(hasOthers);
+    }
+
+    /**
+     * Tři políčka se šipkami aktuálního kola. Pokud je zadáno {@code hits},
+     * zbarví se zásah zeleně a minutí červeně (trénink přesnosti).
+     */
+    private void fillSlots(List<Dart> darts, List<Boolean> hits, boolean showActive) {
+        for (int i = 0; i < dartSlots.length; i++) {
+            Label slot = dartSlots[i];
+            slot.getStyleClass().removeAll(SLOT_STYLES);
+            if (i < darts.size()) {
+                slot.setText(darts.get(i).label());
+                slot.getStyleClass().add("ng-dart-slot-filled");
+                if (hits != null) {
+                    slot.getStyleClass().add(hits.get(i) ? "ng-dart-slot-hit" : "ng-dart-slot-miss");
+                }
+            } else {
+                slot.setText("–");
+                if (i == darts.size() && showActive) {
+                    slot.getStyleClass().add("ng-dart-slot-active");
+                }
+            }
+        }
     }
 }
